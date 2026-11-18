@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+- `email()` declares an email channel without naming its provider; the host
+  chooses it. On Bunderhost the project's Messaging tab sends it through
+  hosted mail (Amazon SES) or the project's own Resend account and sets each
+  channel's sender, with no code change. The host's choice arrives as
+  `WORKERSTACK_MESSAGING_CONFIG.email = { send, receive?, channels? }`:
+  `send` names the provider, `receive` the one inbound mail comes through
+  (the sending one when absent), and `channels.<name>.from` a channel's
+  sender, which a `from` declared in code still overrides. With no choice the
+  channel captures, as it does locally and in tests. A provider this version
+  cannot send through fails at boot rather than dropping mail. `ses()` and
+  `resend()` keep pinning the provider. The blueprint lists such a channel
+  with `provider: managed`.
+- Email providers are a registry, `EMAIL_PROVIDERS` (`ses`, `resend`), so
+  adding one is an adapter and an entry. The message journal and inbound
+  routes record the provider a message actually went through instead of the
+  helper it was declared with.
+
 ## 0.4.0
 
 - The jobs table holds work, not history. A queue job's row is deleted the

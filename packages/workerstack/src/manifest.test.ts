@@ -4,7 +4,7 @@ import * as v from 'valibot'
 
 import { workerstackJobs } from './internal-tables'
 import { buildManifest, parseManifest } from './manifest'
-import { resend } from './messaging'
+import { email, resend } from './messaging'
 import { resolveBuckets } from './storage/buckets'
 
 const posts = sqliteTable('app_posts', { id: text('id').primaryKey() })
@@ -38,7 +38,7 @@ function makeManifest() {
         LOG_LEVEL: { sensitive: false, description: '  debug | info  ' },
       },
     },
-    messaging: { email: resend(), personalEmail: resend() },
+    messaging: { email: resend(), personalEmail: email() },
     realtime: true,
     jobs: {
       generateLook: { kind: 'job', handler: async () => {} },
@@ -103,7 +103,7 @@ test('the manifest contains exactly these fields and nothing more', () => {
     messaging: {
       channels: [
         { name: 'email', kind: 'email', provider: 'resend' },
-        { name: 'personalEmail', kind: 'email', provider: 'resend' },
+        { name: 'personalEmail', kind: 'email', provider: 'managed' },
       ],
     },
     environment: [

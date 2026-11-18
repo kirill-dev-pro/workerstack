@@ -199,6 +199,12 @@ credentials capture instead of sending; declare production adapters and
 credentials through the declaration and the runtime environment rather than
 hard-coding them.
 
+Declare an email channel with `email({ from })` unless it must always use one
+provider. On Bunderhost the project's Messaging tab then chooses hosted mail
+(Amazon SES) or the project's own Resend account and each channel's sender,
+with no code change; locally and in tests the channel captures. `ses()` and
+`resend()` pin the provider in code, and the Messaging tab cannot change it.
+
 ## Publish direct writes
 
 Generated CRUD publishes realtime changes automatically. For a write through
