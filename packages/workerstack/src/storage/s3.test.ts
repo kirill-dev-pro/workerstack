@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 
 import { S3StorageAdapter } from './s3'
 
@@ -130,6 +130,40 @@ test('presignPut and presignGet sign without network', async () => {
   expect(put.searchParams.get('X-Amz-Signature')).not.toBe(
     get.searchParams.get('X-Amz-Signature'),
   )
+})
+
+test('presignPut signs a content length when given one', async () => {
+  const adapter = new S3StorageAdapter(config)
+  // One instant for every signature, so they differ only by what is signed.
+  const sign = async (contentLength?: number) => {
+    setSystemTime(new Date('2026-11-25T12:00:00.000Z'))
+    try {
+      return new URL(
+        await adapter.presignPut('media/a.mp4', { expiresIn: 900, contentLength }),
+      )
+    } finally {
+      setSystemTime()
+    }
+  }
+  const sized = await sign(42)
+  const unsized = await sign()
+  expect(sized.searchParams.get('X-Amz-SignedHeaders')).toBe(
+    'content-length;host',
+  )
+  expect(unsized.searchParams.get('X-Amz-SignedHeaders')).toBe('host')
+  // Another length is another signature, so a body of another size fails.
+  expect((await sign(43)).searchParams.get('X-Amz-Signature')).not.toBe(
+    sized.searchParams.get('X-Amz-Signature'),
+  )
+})
+
+test('presignPut refuses a content length that is not a byte count', async () => {
+  const adapter = new S3StorageAdapter(config)
+  for (const contentLength of [-1, 1.5, Number.NaN]) {
+    await expect(
+      adapter.presignPut('media/a.mp4', { expiresIn: 900, contentLength }),
+    ).rejects.toThrow('contentLength')
+  }
 })
 
 test('publicUrlFor joins the public base and the key', () => {

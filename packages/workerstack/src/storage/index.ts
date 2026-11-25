@@ -15,6 +15,12 @@ export type {
 export interface PresignPutOptions {
   contentType?: string
   expiresIn: number
+  /**
+   * Signs the body's exact byte length, so storage refuses an upload of any
+   * other size. Without it a presigned PUT takes a body of any size. Browsers
+   * send Content-Length for a File or Blob body, which is what gets checked.
+   */
+  contentLength?: number
 }
 export interface PresignGetOptions {
   expiresIn: number

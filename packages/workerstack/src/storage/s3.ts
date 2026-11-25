@@ -149,12 +149,26 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   // The content type is not signed: confirmUpload checks the stored type.
+  // A content length is: S3 then refuses a body of any other size.
   async presignPut(key: string, opts: PresignPutOptions): Promise<string> {
+    const { contentLength } = opts
+    if (
+      contentLength !== undefined &&
+      (!Number.isSafeInteger(contentLength) || contentLength < 0)
+    ) {
+      throw new Error(
+        `[workerstack] presignPut: contentLength must be a non-negative integer, got ${contentLength}`,
+      )
+    }
     return presignUrl({
       method: 'PUT',
       url: this.objectUrl(key),
       credentials: this.credentials,
       expiresIn: opts.expiresIn,
+      signedHeaders:
+        contentLength === undefined
+          ? undefined
+          : { 'content-length': String(contentLength) },
     })
   }
 

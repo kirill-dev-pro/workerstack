@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1
+
+- `presignPut` takes `contentLength`, the upload's exact byte count, and
+  signs it as `content-length` in the presigned URL. S3-compatible storage
+  then refuses a body of any other size, so an app that checks the size
+  before presigning can let browsers upload straight to the bucket instead
+  of sending large files through the Worker to count their bytes. Browsers
+  send Content-Length for a File or Blob body. Without it the URL takes a
+  body of any size, as before; a length that is not a non-negative integer
+  throws. R2 with S3 keys presigns the same way.
+
 ## 0.5.0
 
 - `email()` declares an email channel without naming its provider; the host
