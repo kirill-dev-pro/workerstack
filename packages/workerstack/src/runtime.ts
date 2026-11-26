@@ -141,7 +141,10 @@ const DEFAULT_PENDING_TTL_MS = 30 * 60_000
  * must also clean the file-meta row.
  */
 export interface StorageFacade {
-  /** Delete a file row and purge all underlying storage derivatives. */
+  /**
+   * Delete a file row and purge all underlying storage derivatives. The key must start with
+   * a declared bucket's name; any other key throws `Unknown bucket`.
+   */
   delete(fileId: string): Promise<void>
   /** Low-level access to the underlying storage adapter for a bucket. */
   bucket(name: string): StorageAdapter | undefined
@@ -521,12 +524,17 @@ export async function materializeWorkerstack<
       async delete(fileId) {
         const bucketName = fileId.split('/')[0] ?? ''
         const entry = registry.get(bucketName)
-        if (entry) {
-          await deleteStoredFile(entry.adapter, db, fileId)
-        } else {
-          // Unknown bucket: no adapter to clean, but still drop the meta row.
+        if (!entry) {
+          // No declared bucket holds this key, so no object can be deleted. Drop a stale
+          // meta row, then say so: returning quietly here let an app believe files were
+          // gone that were never touched.
           await deleteFileMetaRow(db, fileId)
+          throw new Error(
+            `Unknown bucket: ${bucketName} (storage.delete takes "<bucket>/..." keys; ` +
+              'delete an object stored under another key with storage.bucket(name).delete(key))',
+          )
         }
+        await deleteStoredFile(entry.adapter, db, fileId)
       },
       bucket(name) {
         return registry.get(name)?.adapter

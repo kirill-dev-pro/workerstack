@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- `storage.delete(key)` throws `Unknown bucket: <name>` when the key does not
+  start with a declared bucket's name, as `storage.upload` already did.
+  Before, it dropped the file-meta row and returned, so an app deleting
+  `agent-avatars/x.jpg` (an object stored in a bucket under a key outside
+  its prefix) believed the file was gone while the object stayed in storage.
+  Delete such objects through `storage.bucket(name).delete(key)`. A stale
+  meta row for the key is still dropped before the throw.
+
 ## 0.5.1
 
 - `presignPut` takes `contentLength`, the upload's exact byte count, and

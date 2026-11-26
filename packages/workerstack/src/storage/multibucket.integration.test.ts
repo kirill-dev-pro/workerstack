@@ -96,6 +96,20 @@ test('app.storage.delete removes the meta row', async () => {
   expect(getAfter.status).toBe(404)
 })
 
+test('app.storage.delete refuses a key that names no declared bucket', async () => {
+  const app = await buildApp()
+  await app.storage
+    .bucket('docs')
+    ?.upload('avatars/x.txt', new ArrayBuffer(1), 'text/plain')
+  await expect(app.storage.delete('avatars/x.txt')).rejects.toThrow(
+    'Unknown bucket: avatars',
+  )
+  // Stored under a key outside its bucket's prefix, it is deleted through the bucket.
+  expect(await app.storage.bucket('docs')?.exists('avatars/x.txt')).toBe(true)
+  await app.storage.bucket('docs')?.delete('avatars/x.txt')
+  expect(await app.storage.bucket('docs')?.exists('avatars/x.txt')).toBe(false)
+})
+
 test('app.storage.bucket returns the adapter for a declared bucket', async () => {
   const app = await buildApp()
   expect(app.storage.bucket('docs')).toBeDefined()
