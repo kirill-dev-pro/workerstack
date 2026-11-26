@@ -504,3 +504,31 @@ test('app Durable Objects come from the manifest, round-trip, and refuse unsafe 
   ] as const)
     expect(() => withObjects(entries)).toThrow(message)
 })
+
+test('a per-bucket request reaches the host through the blueprint', () => {
+  const blueprint = blueprintFromManifest({
+    manifest: {
+      ...manifest,
+      storage: { ...manifest.storage, provisioning: 'per-bucket' },
+    },
+    generatorVersion: '0.7.0',
+    entry: 'src/workerstack.ts',
+    migrationMode: 'migrations',
+    worker: WORKER,
+  })
+  expect(blueprint.resources.storage.provisioning).toBe('per-bucket')
+  const yaml = serializeBlueprint(blueprint)
+  expect(yaml).toContain('provisioning: per-bucket')
+  expect(parseBlueprintYaml(yaml).resources.storage.provisioning).toBe(
+    'per-bucket',
+  )
+  // Blueprints without it stay as they were.
+  const shared = blueprintFromManifest({
+    manifest,
+    generatorVersion: '0.7.0',
+    entry: 'src/workerstack.ts',
+    migrationMode: 'migrations',
+    worker: WORKER,
+  })
+  expect(serializeBlueprint(shared)).not.toContain('provisioning')
+})

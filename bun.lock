@@ -131,7 +131,7 @@
     },
     "packages/workerstack": {
       "name": "workerstack",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "bin": {
         "workerstack": "./dist/cli.js",
       },

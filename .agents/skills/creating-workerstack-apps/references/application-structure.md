@@ -199,6 +199,15 @@ credentials capture instead of sending; declare production adapters and
 credentials through the declaration and the runtime environment rather than
 hard-coding them.
 
+Declare `storage.provisioning: 'per-bucket'` when each bucket should be its own
+storage on the host: on Bunderhost every declared bucket then becomes its own
+Tigris bucket with its own key, and a `public` one is publicly readable at a CDN
+URL. The host passes them in `WORKERSTACK_STORAGE_CONFIG`; bucket names must be 3
+to 40 of `[a-z0-9-]`. Link public files with `storage.publicUrl(key)` (`getUrl`
+also returns it for a public bucket) instead of building storage URLs by hand.
+Without the option, all buckets share one private bucket and public files are
+served through the Worker at `/api/files/<bucket>/<id>`.
+
 Declare an email channel with `email({ from })` unless it must always use one
 provider. On Bunderhost the project's Messaging tab then chooses hosted mail
 (Amazon SES) or the project's own Resend account and each channel's sender,

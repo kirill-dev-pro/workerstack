@@ -77,6 +77,12 @@ export type WorkerstackManifest = {
   storage: {
     defaultBucket: string
     buckets: { name: string; visibility: ResolvedBucket['visibility'] }[]
+    /**
+     * Present when the application asks its host for a physical bucket per
+     * declared bucket (`storage.provisioning: 'per-bucket'`). Absent: one
+     * shared bucket, as before 0.35.
+     */
+    provisioning?: 'per-bucket'
   }
   realtime: { required: boolean }
   /** The application's own Durable Object classes. Absent when there are none. */
@@ -152,6 +158,7 @@ const manifestSchema = v.strictObject({
         visibility: v.picklist(['public', 'private']),
       }),
     ),
+    provisioning: v.optional(v.literal('per-bucket')),
   }),
   realtime: v.strictObject({ required: v.boolean() }),
   durableObjects: v.optional(
@@ -462,6 +469,9 @@ export function buildManifest(args: {
         })),
         (bucket) => bucket.name,
       ),
+      ...(args.storage.provisioning === 'per-bucket'
+        ? { provisioning: 'per-bucket' as const }
+        : {}),
     },
     realtime: { required: args.realtime },
     ...(durableObjects.length > 0 ? { durableObjects } : {}),

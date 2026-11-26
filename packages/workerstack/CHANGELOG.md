@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.0
+
+- Storage can ask its host for a physical bucket per declared bucket:
+  `storage.provisioning: 'per-bucket'` writes
+  `resources.storage.provisioning: per-bucket` to the blueprint. A host that
+  supports it creates a bucket per declared bucket, makes the `public` ones
+  publicly readable and passes each with its own key in
+  `WORKERSTACK_STORAGE_CONFIG` (JSON: `{ "buckets": { "<name>": { bucket,
+endpoint, region, accessKeyId, secretAccessKey, visibility, publicUrl } } }`).
+  Each declared bucket then uses only its own bucket. The config wins over the
+  shared `WORKERSTACK_S3_*` bucket and code-level `local`/`s3` settings, a
+  declared bucket missing from it stops the app at start, and a malformed one
+  names what is wrong. Without it nothing changes, and blueprints of apps that
+  do not opt in stay byte for byte the same. Ported from Bunderstack 0.35.0.
+- With `provisioning: 'per-bucket'`, bucket names must be 3 to 40 lowercase
+  letters, digits and `-`, since they become part of a physical bucket name.
+- `storage.getUrl` returns a public bucket's public URL when the bucket has
+  one (the host's per-bucket config, or its own `s3.publicUrl`) instead of a
+  presigned URL. New `storage.publicUrl(key, { bucket? })` returns that
+  permanent URL, or `undefined` for a private bucket or one without a public
+  base URL.
+
 ## 0.6.0
 
 - `storage.delete(key)` throws `Unknown bucket: <name>` when the key does not
