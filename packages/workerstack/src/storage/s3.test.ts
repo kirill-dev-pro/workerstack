@@ -114,6 +114,128 @@ test('list follows continuation tokens and decodes XML entities', async () => {
   expect(second.searchParams.get('continuation-token')).toBe('t1')
 })
 
+const versionsPage = (
+  entries: { kind: 'Version' | 'DeleteMarker'; key: string; id: string }[],
+  next?: { key: string; id: string },
+) =>
+  `<ListVersionsResult>${entries
+    .map(
+      (e) =>
+        `<${e.kind}><Key>${e.key}</Key><VersionId>${e.id}</VersionId></${e.kind}>`,
+    )
+    .join('')}<IsTruncated>${next ? 'true' : 'false'}</IsTruncated>${
+    next
+      ? `<NextKeyMarker>${next.key}</NextKeyMarker><NextVersionIdMarker>${next.id}</NextVersionIdMarker>`
+      : ''
+  }</ListVersionsResult>`
+
+test('erase deletes every version and delete marker of exactly the key', async () => {
+  const pages = [
+    versionsPage(
+      [
+        { kind: 'Version', key: 'media/a.jpg', id: 'v2' },
+        { kind: 'Version', key: 'media/a.jpg', id: 'v1' },
+      ],
+      { key: 'media/a.jpg', id: 'v1' },
+    ),
+    versionsPage([
+      { kind: 'DeleteMarker', key: 'media/a.jpg', id: 'm1' },
+      // Shares the prefix, is another file: stays.
+      { kind: 'Version', key: 'media/a.jpg2', id: 'v9' },
+    ]),
+  ]
+  const s3 = fakeS3((seen) =>
+    seen.method === 'GET'
+      ? new Response(pages.shift()!)
+      : new Response(null, { status: 204 }),
+  )
+  const adapter = new S3StorageAdapter({ ...config, fetch: s3.fetch })
+
+  expect(await adapter.erase('media/a.jpg')).toEqual({
+    erased: 2,
+    inherited: 0,
+  })
+  const listed = s3.seen.filter((seen) => seen.method === 'GET')
+  expect(new URL(listed[0]!.url).searchParams.has('versions')).toBe(true)
+  expect(new URL(listed[0]!.url).searchParams.get('prefix')).toBe('media/a.jpg')
+  expect(new URL(listed[1]!.url).searchParams.get('key-marker')).toBe(
+    'media/a.jpg',
+  )
+  expect(new URL(listed[1]!.url).searchParams.get('version-id-marker')).toBe(
+    'v1',
+  )
+  const deleted = s3.seen
+    .filter((seen) => seen.method === 'DELETE')
+    .map((seen) => {
+      const url = new URL(seen.url)
+      return `${url.pathname} ${url.searchParams.get('versionId')}`
+    })
+  expect(deleted).toEqual([
+    '/media/media/a.jpg v2',
+    '/media/media/a.jpg v1',
+    '/media/media/a.jpg m1',
+  ])
+  for (const seen of s3.seen) {
+    expect(seen.headers.get('authorization')).toContain('AWS4-HMAC-SHA256')
+  }
+})
+
+test('erase writes nothing when the key has no stored version', async () => {
+  const s3 = fakeS3(() => new Response(versionsPage([])))
+  const adapter = new S3StorageAdapter({ ...config, fetch: s3.fetch })
+  expect(await adapter.erase('media/gone.jpg')).toEqual({
+    erased: 0,
+    inherited: 0,
+  })
+  expect(s3.seen.map((seen) => seen.method)).toEqual(['GET'])
+})
+
+test('erase in a fork hides a version it inherited and counts it', async () => {
+  const s3 = fakeS3((seen) => {
+    if (seen.method === 'GET')
+      return new Response(
+        versionsPage([
+          { kind: 'Version', key: 'media/a.jpg', id: 'own' },
+          { kind: 'Version', key: 'media/a.jpg', id: 'source' },
+        ]),
+      )
+    const versionId = new URL(seen.url).searchParams.get('versionId')
+    if (seen.method === 'DELETE' && versionId === 'source')
+      return new Response(
+        '<Error><Code>InvalidArgument</Code><Message>Invalid object version id</Message></Error>',
+        { status: 400 },
+      )
+    // The inherited copy is visible again until a plain delete hides it.
+    if (seen.method === 'HEAD') return new Response(null, { status: 200 })
+    return new Response(null, { status: 204 })
+  })
+  const adapter = new S3StorageAdapter({ ...config, fetch: s3.fetch })
+
+  expect(await adapter.erase('media/a.jpg')).toEqual({
+    erased: 1,
+    inherited: 1,
+  })
+  const last = s3.seen.at(-1)!
+  expect(last.method).toBe('DELETE')
+  expect(new URL(last.url).searchParams.has('versionId')).toBe(false)
+})
+
+test('erase throws when a version cannot be deleted', async () => {
+  const s3 = fakeS3((seen) =>
+    seen.method === 'GET'
+      ? new Response(
+          versionsPage([{ kind: 'Version', key: 'media/a.jpg', id: 'v1' }]),
+        )
+      : new Response('<Error><Code>AccessDenied</Code></Error>', {
+          status: 403,
+        }),
+  )
+  const adapter = new S3StorageAdapter({ ...config, fetch: s3.fetch })
+  await expect(adapter.erase('media/a.jpg')).rejects.toThrow(
+    'S3 erase failed (403)',
+  )
+})
+
 test('presignPut and presignGet sign without network', async () => {
   const s3 = fakeS3(() => {
     throw new Error('presign must not call fetch')
@@ -139,7 +261,10 @@ test('presignPut signs a content length when given one', async () => {
     setSystemTime(new Date('2026-11-25T12:00:00.000Z'))
     try {
       return new URL(
-        await adapter.presignPut('media/a.mp4', { expiresIn: 900, contentLength }),
+        await adapter.presignPut('media/a.mp4', {
+          expiresIn: 900,
+          contentLength,
+        }),
       )
     } finally {
       setSystemTime()

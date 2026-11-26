@@ -42,4 +42,20 @@ export interface StorageAdapter {
   publicUrlFor?(key: string): string | undefined
   /** List full object keys under a prefix (used to reap transform derivatives). */
   list?(prefix: string): Promise<string[]>
+  /**
+   * Delete `key` with every version the bucket keeps, for data a person asked
+   * to have erased. A versioned bucket answers a plain `delete` with a delete
+   * marker and keeps the data readable by version id. S3 only.
+   */
+  erase?(key: string): Promise<EraseResult>
+}
+
+export interface EraseResult {
+  /** Stored versions deleted. */
+  erased: number
+  /**
+   * Versions a forked bucket inherited from its source: only the source can
+   * delete them, so the key is hidden here behind a delete marker.
+   */
+  inherited: number
 }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.1
+
+- S3 storage adapters have `erase(key)`: it deletes the key with every version
+  and delete marker the bucket keeps, for data a person asked to have erased.
+  In a versioned bucket (Tigris snapshots, as Bunderhost creates them) a plain
+  `delete` only adds a delete marker and the data stays readable by version
+  id. It writes nothing when nothing is stored and returns
+  `{ erased, inherited }`. In a forked bucket, versions inherited from the
+  source cannot be deleted there: they are counted as `inherited` and the key
+  is hidden with a delete marker; erasing it in the source removes it from the
+  fork. Optional on `StorageAdapter`; local storage has none, so callers fall
+  back to `delete`. Reach it with `storage.bucket(name)?.erase?.(key)`.
+
 ## 0.7.0
 
 - Storage can ask its host for a physical bucket per declared bucket:
