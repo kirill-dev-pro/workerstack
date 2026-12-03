@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.2
+
+- `workerstack blueprint` dates a new blueprint by the workerd that
+  `workerstack dev` runs. It wrote today's UTC date as `compatibilityDate`,
+  which is often later than the installed workerd supports. workerd refuses
+  to start such a Worker and miniflare 5 no longer lowers the date, so the
+  first `workerstack dev` of a new app failed: "This Worker requires
+  compatibility date 2026-12-02, but the newest date supported by this server
+  binary is 2026-11-30". The date is now the build date of the workerd under
+  the app's `@cloudflare/vite-plugin` and its miniflare, read from the
+  package version, and never later than today. Without the plugin installed
+  it is today, as before. An existing blueprint keeps its date: if dev fails
+  with that message, set `compatibilityDate` under `application.worker` to
+  the supported date or an earlier one, or update `@cloudflare/vite-plugin`.
+
 ## 0.7.1
 
 - S3 storage adapters have `erase(key)`: it deletes the key with every version

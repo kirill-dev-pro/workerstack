@@ -38,7 +38,7 @@ export type GenerateBlueprintOptions = {
   output?: string
   check?: boolean
   hostedCheck?: boolean
-  /** UTC date for a new compatibilityDate; tests pin it. */
+  /** UTC date, the latest a new compatibilityDate can be; tests pin it. */
   today?: string
 }
 
@@ -133,10 +133,57 @@ async function exists(path: string): Promise<boolean> {
   )
 }
 
+/** The nearest node_modules/<name> above `from`, as Node resolves a package. */
+async function installedPackage(
+  from: string,
+  name: string,
+): Promise<string | undefined> {
+  for (let dir = from; ; dir = dirname(dir)) {
+    const candidate = join(dir, 'node_modules', name)
+    // A linked package keeps its own dependencies next to its real directory.
+    if (await exists(join(candidate, 'package.json')))
+      return realpath(candidate)
+    if (dirname(dir) === dir) return undefined
+  }
+}
+
+/**
+ * The build date of the workerd that `workerstack dev` runs: the one the app's
+ * Cloudflare Vite plugin reaches through miniflare, which can be older than a
+ * workerd installed for wrangler. workerd refuses to start a Worker whose
+ * compatibility date is newer than it supports, and miniflare 5 no longer
+ * lowers the date. Undefined when the plugin is not installed.
+ */
+async function localRuntimeDate(
+  directory: string,
+): Promise<string | undefined> {
+  let from: string | undefined = directory
+  for (const name of ['@cloudflare/vite-plugin', 'miniflare', 'workerd']) {
+    from = await installedPackage(from, name)
+    if (!from) return undefined
+  }
+  let version: unknown
+  try {
+    version = (
+      JSON.parse((await readText(join(from, 'package.json'))) ?? 'null') as {
+        version?: unknown
+      } | null
+    )?.version
+  } catch {}
+  // workerd is versioned 1.YYYYMMDD.N.
+  const match =
+    typeof version === 'string'
+      ? /^\d+\.(\d{4})(\d{2})(\d{2})\.\d+/.exec(version)
+      : null
+  if (!match) return undefined
+  const date = `${match[1]}-${match[2]}-${match[3]}`
+  return Number.isNaN(Date.parse(date)) ? undefined : date
+}
+
 async function workerSettings(
   directory: string,
   existing: string | undefined,
-  today: string,
+  defaultDate: string,
   hasStart: boolean,
 ): Promise<WorkerSettings> {
   let fromBlueprint: Partial<WorkerSettings> = {}
@@ -189,7 +236,7 @@ async function workerSettings(
   return {
     render,
     main: pick('main', defaultMain),
-    compatibilityDate: pick('compatibilityDate', today),
+    compatibilityDate: pick('compatibilityDate', defaultDate),
     assets: pick('assets', 'dist/client'),
   }
 }
@@ -305,6 +352,10 @@ export async function generateBlueprint(
     ? 'migrations'
     : 'push'
   const existing = await readText(outputPath)
+  // A new blueprint is dated by the local runtime, so the first
+  // `workerstack dev` can start it; Cloudflare accepts any date up to today.
+  const today = options.today ?? new Date().toISOString().slice(0, 10)
+  const runtimeDate = await localRuntimeDate(directory)
   const blueprint = blueprintFromManifest({
     manifest: {
       ...manifest,
@@ -317,7 +368,7 @@ export async function generateBlueprint(
     worker: await workerSettings(
       directory,
       existing,
-      options.today ?? new Date().toISOString().slice(0, 10),
+      runtimeDate && runtimeDate < today ? runtimeDate : today,
       typeof allDependencies['@tanstack/react-start'] === 'string',
     ),
   })

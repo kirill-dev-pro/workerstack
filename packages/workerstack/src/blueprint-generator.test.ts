@@ -281,6 +281,83 @@ test('generateBlueprint writes version 2 with default Worker settings', async ()
   }
 })
 
+/** Installs bare packages; `a > b` is b in a's own node_modules. */
+async function installPackages(
+  directory: string,
+  versions: Record<string, string>,
+) {
+  for (const [path, version] of Object.entries(versions)) {
+    const parts = path.split(' > ').flatMap((name) => ['node_modules', name])
+    await Bun.write(
+      join(directory, ...parts, 'package.json'),
+      JSON.stringify({ version }),
+    )
+  }
+}
+
+test('generateBlueprint dates a new blueprint by the workerd that dev runs', async () => {
+  const directory = await fixture()
+  try {
+    // As bun installed them on 2026-12-02: the plugin's miniflare has its own
+    // workerd, older than the one hoisted for wrangler.
+    await installPackages(directory, {
+      '@cloudflare/vite-plugin': '1.70.2',
+      miniflare: '5.20261123.1-beta',
+      'miniflare > workerd': '1.20261123.1',
+      workerd: '1.20261129.1',
+    })
+    const result = await generateBlueprint({ directory, today: '2026-12-02' })
+    expect(result.blueprint.application.worker.compatibilityDate).toBe(
+      '2026-11-23',
+    )
+    await expect(
+      generateBlueprint({ directory, check: true, today: '2026-12-02' }),
+    ).resolves.toMatchObject({ changed: false })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('generateBlueprint does not date a new blueprint after today', async () => {
+  const directory = await fixture()
+  try {
+    await installPackages(directory, {
+      '@cloudflare/vite-plugin': '1.70.2',
+      miniflare: '5.20261129.0-beta',
+      workerd: '1.20261129.1',
+    })
+    const result = await generateBlueprint({ directory, today: '2026-11-25' })
+    expect(result.blueprint.application.worker.compatibilityDate).toBe(
+      '2026-11-25',
+    )
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('generateBlueprint dates a new blueprint today when the local workerd is unknown', async () => {
+  for (const versions of [
+    // No Cloudflare plugin: nothing runs this workerd in dev.
+    { miniflare: '5.20261123.1-beta', workerd: '1.20261123.1' },
+    {
+      '@cloudflare/vite-plugin': '1.70.2',
+      miniflare: '5.20261123.1-beta',
+      workerd: '0.0.0-dev',
+    },
+  ] as Record<string, string>[]) {
+    const directory = await fixture()
+    try {
+      await installPackages(directory, versions)
+      const result = await generateBlueprint({ directory, today: '2026-12-02' })
+      expect(result.blueprint.application.worker.compatibilityDate).toBe(
+        '2026-12-02',
+      )
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+})
+
 test('generateBlueprint keeps Worker settings from the committed blueprint', async () => {
   const directory = await fixture()
   try {
