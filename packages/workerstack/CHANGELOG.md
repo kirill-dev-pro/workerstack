@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.3
+
+- An enqueue from a job handler always reaches the Scheduler instance whose
+  alarm runs it. The scheduler app is built once per isolate, and its
+  `notify` stayed bound to the instance that built it; when Cloudflare started
+  a new instance of the Scheduler in the same isolate, every such enqueue
+  logged `[workerstack] jobs.notify failed` with "Cannot perform I/O on behalf
+  of a different Durable Object" (the log showed only the stack). The job was
+  stored and still ran, since the running alarm claims it on its next pump;
+  only the wake-up was lost.
+
 ## 0.7.2
 
 - `workerstack blueprint` dates a new blueprint by the workerd that

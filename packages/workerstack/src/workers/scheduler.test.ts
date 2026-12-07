@@ -10,7 +10,7 @@ import type { WorkerEnv } from './types'
 import { libsql } from '../database/libsql'
 import { workerstack } from '../index'
 import { provision } from '../provision-schema'
-import { createFakeNamespace } from '../testing/workers-fakes'
+import { createFakeNamespace, createFakeState } from '../testing/workers-fakes'
 import { appFor } from './app'
 import { createSchedulerClass } from './scheduler'
 
@@ -219,5 +219,52 @@ test('an ensure notify arms a dead chain without a retry alarm', async () => {
     expect(s.alarmAt()).toBeGreaterThan(Date.now() + 3_500_000)
   } finally {
     await s.cleanup()
+  }
+})
+
+test('an enqueue from a job reaches the instance whose alarm runs, not the one that built the app', async () => {
+  // Cloudflare can start a new instance of the Scheduler in an isolate that
+  // already built the scheduler app; the first instance's storage is then
+  // another object's, and touching it throws in workerd.
+  const dir = await mkdtemp(join(tmpdir(), 'workerstack-scheduler-'))
+  const ran: string[] = []
+  const backend = workerstack({
+    schema: { notes },
+    database: { adapter: libsql() },
+    jobs: (j) =>
+      j.define({
+        chain: j.job({
+          handler: async (_input, ctx) => {
+            ran.push('chain')
+            await ctx.jobs.enqueue('work', undefined)
+          },
+        }),
+        work: j.job({ handler: async () => void ran.push('work') }),
+      }),
+  })
+  try {
+    const Scheduler = createSchedulerClass(backend)
+    const env: WorkerEnv = { DATABASE_URL: `file:${join(dir, 'db.sqlite')}` }
+    const SCHEDULER = createFakeNamespace((state) => new Scheduler(state, env))
+    env.SCHEDULER = SCHEDULER
+    const app = (await appFor(backend, env, 'fetch')) as unknown as {
+      jobs: { enqueue(name: string, input: unknown): Promise<unknown> }
+    }
+    await provision(app as never, { force: true })
+
+    // The first instance builds the scheduler app and goes away.
+    const first = createFakeState()
+    await new Scheduler(first, env).alarm()
+    const firstAlarm = first.alarmAt()
+
+    // The instance that runs now ('main' in the namespace) gets the work.
+    await app.jobs.enqueue('chain', undefined)
+    await SCHEDULER.state('main').storage.deleteAlarm()
+    await SCHEDULER.instance('main').alarm()
+
+    expect(ran).toEqual(['chain', 'work'])
+    expect(first.alarmAt()).toBe(firstAlarm)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 })

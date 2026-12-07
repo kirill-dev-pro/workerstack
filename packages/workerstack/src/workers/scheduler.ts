@@ -34,6 +34,12 @@ export type SchedulerClass = new (
 export function createSchedulerClass(
   backend: WorkerstackBackend<any>,
 ): SchedulerClass {
+  // appFor builds the scheduler app once per isolate, so a notify bound to the
+  // instance that built it would outlive it. Cloudflare can start a new
+  // instance of this object in the same isolate, and the old one's storage is
+  // then another object's I/O: "Cannot perform I/O on behalf of a different
+  // Durable Object". Enqueues from jobs reach the instance whose alarm runs.
+  let scheduleRunning: ((runAt: number) => Promise<void>) | undefined
   return class Scheduler {
     private notified = false
     private retried = false
@@ -48,9 +54,11 @@ export function createSchedulerClass(
     ) {}
 
     private app(): Promise<WorkerApp> {
+      const schedule = (runAt: number) => this.schedule(runAt)
+      scheduleRunning = schedule
       // Enqueues from job handlers move this alarm directly, not via a stub.
       return appFor(backend, this.env, 'scheduler', {
-        jobs: { notify: (runAt) => this.schedule(runAt) },
+        jobs: { notify: (runAt) => (scheduleRunning ?? schedule)(runAt) },
       })
     }
 
