@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.4
+
+- A Worker's database client sends every statement at once. One libsql
+  client serves all requests of an isolate, and libsql held statements past
+  its `concurrency` limit (20) until someone else's finished. A request whose
+  statement waited behind another request's had nothing of its own pending,
+  so workerd canceled it: "The Workers runtime canceled this request because
+  it detected that your Worker's code had hung", answered as a 500. It came
+  in bursts when many requests shared an isolate, such as a crawler hitting
+  SSR pages: up to 11% of one app's requests for hours at a time, in a
+  local workerd 15 of 20 concurrent page requests. The adapter now passes
+  `concurrency: Infinity`; Cloudflare still limits each request's own open
+  connections.
+
 ## 0.7.3
 
 - An enqueue from a job handler always reaches the Scheduler instance whose

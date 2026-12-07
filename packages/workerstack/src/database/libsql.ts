@@ -10,7 +10,16 @@ export function libsql(): DatabaseAdapter {
   return {
     driver: 'libsql',
     async connect(schema, connection) {
-      const db = drizzle({ connection, schema })
+      // One client serves every request of a Worker isolate. libsql queues
+      // statements past `concurrency` (20 by default) until another caller's
+      // finish, and a request whose statement waits on another request's I/O
+      // has nothing of its own pending: workerd cancels it as hung ("Your
+      // Worker's code had hung"). Workers limit connections per request
+      // themselves, so the client sends every statement at once.
+      const db = drizzle({
+        connection: { ...connection, concurrency: Number.POSITIVE_INFINITY },
+        schema,
+      })
       return { db: db as never, close: () => db.$client.close() }
     },
     async migrate(db, migrationsFolder) {
