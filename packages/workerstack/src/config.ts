@@ -18,6 +18,7 @@ import type { DurableObjectsConfig } from './durable-objects'
 import type { IdempotencyConfig } from './idempotency'
 import type { MessagingConfig } from './messaging'
 import type { RateLimitConfig } from './rate-limit'
+import type { SecurityHeadersConfig } from './security-headers'
 
 import {
   validateEnv,
@@ -212,6 +213,14 @@ export type WorkerstackConfig<
    */
   middleware?: AnyMiddleware[]
   rateLimit?: boolean | RateLimitConfig
+  /**
+   * Response headers every app sends unless it says otherwise: no MIME
+   * sniffing, framing by the app itself only, `Referrer-Policy`, and HSTS
+   * over HTTPS. They go on the Worker's responses and, through the `_headers`
+   * file `workerstack build` writes, on static files. `false` sends none; an
+   * object changes who may frame the app, HSTS, or any single header.
+   */
+  securityHeaders?: boolean | SecurityHeadersConfig
   idempotency?: boolean | IdempotencyConfig
   /** Generate and serve `/api/openapi.json`. Disabled by default. */
   openapi?: boolean

@@ -6,6 +6,7 @@ import type { ExecutionContextLike, WorkerEnv } from './types'
 
 import { BACKEND_INTERNALS } from '../backend-internals'
 import { liveDurableObjectClasses } from '../durable-objects'
+import { createSecurityHeaders } from '../security-headers'
 import { appFor, notifyScheduler } from './app'
 import { currentWorkerContext, withWorkerContext } from './context'
 import { RateLimiter } from './rate-limiter'
@@ -25,7 +26,13 @@ export function appDurableObjectClasses(
   return liveDurableObjectClasses(backend[BACKEND_INTERNALS]?.durableObjects)
 }
 
+/** Adds the app's security headers to a response that leaves the Worker. */
+export function workerSecurityHeaders(backend: WorkerstackBackend<any>) {
+  return createSecurityHeaders(backend[BACKEND_INTERNALS]?.securityHeaders)
+}
+
 export function createWorker<TApp = any>(backend: WorkerstackBackend<TApp>) {
+  const secure = workerSecurityHeaders(backend)
   // Without Cron Triggers nothing else starts the alarm chain; after the
   // first alarm the Scheduler follows app.jobs.nextDueAt on its own. Each new
   // isolate only checks that the chain is armed: on a quiet app nearly every
@@ -59,8 +66,8 @@ export function createWorker<TApp = any>(backend: WorkerstackBackend<TApp>) {
           // read cannot be handed on (Workers throw "Cannot reconstruct a
           // Request with a used body").
           if (response.status === 404 && env.ASSETS && isPageRequest(request))
-            return env.ASSETS.fetch(request)
-          return response
+            return secure(request, await env.ASSETS.fetch(request))
+          return secure(request, response)
         } finally {
           // Deltas leave the isolate between requests, never on a timer.
           if (app.telemetry.enabled) ctx.waitUntil(app.telemetry.flushIfDue())

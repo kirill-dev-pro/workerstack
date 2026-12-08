@@ -8,6 +8,7 @@ import type { BucketStorageRegistry } from './registry'
 import { checkAccess } from '../access'
 import { WorkerstackError } from '../errors'
 import { deleteStoredFile } from './delete'
+import { storedFileHeaders } from './file-headers'
 import {
   deleteFileMetaRow,
   fileMatchesScope,
@@ -88,10 +89,6 @@ async function gate(rule: OperationRule, context: AccessContext) {
 
 function notFound(message = 'Not found'): never {
   throw new WorkerstackError('NOT_FOUND', message)
-}
-
-function sanitizeFilename(name: string): string {
-  return name.replace(/["\\\r\n]/g, '')
 }
 
 async function quotaExceeded(
@@ -318,18 +315,14 @@ export function createStorageOperations(options: StorageOperationsOptions) {
       }
 
       const response = await adapter.get(fileId)
-      const headers = new Headers(response.headers)
-      if (response.status !== 404 && row.filename) {
-        headers.set(
-          'Content-Disposition',
-          `inline; filename="${sanitizeFilename(row.filename)}"`,
-        )
-      }
       return {
         kind: 'body',
         status: response.status,
         body: response.body,
-        headers,
+        headers:
+          response.status === 404
+            ? new Headers(response.headers)
+            : storedFileHeaders(response.headers, row.filename),
       }
     },
 

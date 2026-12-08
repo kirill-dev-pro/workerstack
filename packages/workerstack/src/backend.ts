@@ -17,6 +17,7 @@ import type { WorkerstackManifest } from './manifest'
 import type { MessagingConfig } from './messaging'
 import type { Platform } from './platform'
 import type { WorkerstackApp, BucketNamesOf, RuntimeOverrides } from './runtime'
+import type { SecurityHeadersInput } from './security-headers'
 import type { StorageConfigInput } from './storage/buckets'
 import type { TestMethod, TestOptions } from './testing/fixture'
 
@@ -280,6 +281,7 @@ export function workerstack(
     [BACKEND_INTERNALS]: {
       envSchema,
       durableObjects: slots.durableObjects as DurableObjectsConfig | undefined,
+      securityHeaders: slots.securityHeaders as SecurityHeadersInput,
       inspect,
       start,
     },

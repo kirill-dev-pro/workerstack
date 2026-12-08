@@ -260,3 +260,60 @@ test('private presigned and public buckets return redirects', async () => {
     url: `https://cdn.test/${uploaded.fileId}`,
   })
 })
+
+test('a streamed file that could run script is saved, never opened in the app origin', async () => {
+  // A public bucket with no public URL is streamed by the app itself, as on
+  // a host's shared bucket. The type is the one the uploader declared.
+  const publicOperations = operationsFor(adapter, {
+    visibility: 'public',
+    access: { create: 'authenticated', get: 'public', delete: 'owner' },
+  })
+  const download = async (file: File) => {
+    const { fileId } = await publicOperations.upload(
+      'docs',
+      file,
+      context('u1'),
+    )
+    const result = await publicOperations.download(
+      'docs',
+      fileId.slice('docs/'.length),
+      context(null),
+    )
+    if (result.kind !== 'body') throw new Error('expected a streamed body')
+    return result.headers
+  }
+
+  const svg = await download(
+    new File(
+      [
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      ],
+      'logo.svg',
+      {
+        type: 'image/svg+xml',
+      },
+    ),
+  )
+  expect(svg.get('Content-Type')).toBe('image/svg+xml')
+  expect(svg.get('Content-Disposition')).toBe('attachment; filename="logo.svg"')
+  expect(svg.get('Content-Security-Policy')).toContain('sandbox')
+  expect(svg.get('X-Content-Type-Options')).toBe('nosniff')
+
+  const html = await download(
+    new File(['<script>alert(1)</script>'], 'page.html', {
+      type: 'text/html; charset=utf-8',
+    }),
+  )
+  expect(html.get('Content-Disposition')).toStartWith('attachment;')
+  expect(html.get('Content-Security-Policy')).toContain('sandbox')
+
+  // A picture still opens in the tab, and is never sniffed into a page.
+  const png = await download(
+    new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'photo.png', {
+      type: 'image/png',
+    }),
+  )
+  expect(png.get('Content-Disposition')).toBe('inline; filename="photo.png"')
+  expect(png.has('Content-Security-Policy')).toBe(false)
+  expect(png.get('X-Content-Type-Options')).toBe('nosniff')
+})

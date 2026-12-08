@@ -170,6 +170,8 @@ async function setup(appDir: string) {
       `WORKERSTACK_DATABASE_URL=${databaseUrl}`,
       `AUTH_SECRET=${AUTH_SECRET}`,
       `APP_URL=${base}`,
+      // As a host sets it: better-auth limits sign-ins only in production.
+      'NODE_ENV=production',
     ].join('\n'),
   )
   cleanups.push(() => rm(devVars, { force: true }))
@@ -223,7 +225,7 @@ async function setup(appDir: string) {
 
 // --- scenarios -------------------------------------------------------------
 
-type Ctx = { base: string; cookie: string; email: string }
+type Ctx = { base: string; cookie: string; email: string; log: string[] }
 
 async function json(res: Response) {
   const text = await res.text()
@@ -405,6 +407,65 @@ const scenarios: [string, (ctx: Ctx) => Promise<void>][] = [
 
 const [, , auth] = scenarios
 
+function expectHeader(res: Response, name: string, value: string | RegExp) {
+  const actual = res.headers.get(name) ?? ''
+  const ok = typeof value === 'string' ? actual === value : value.test(actual)
+  if (!ok) {
+    throw new Error(
+      `${new URL(res.url).pathname}: ${name} is ${JSON.stringify(actual)}`,
+    )
+  }
+}
+
+const securityHeaders: (typeof scenarios)[number] = [
+  'security headers and a year of cache for hashed assets',
+  async (ctx) => {
+    const api = await fetch(`${ctx.base}/api/health`)
+    await api.text()
+    expectHeader(api, 'x-content-type-options', 'nosniff')
+    expectHeader(api, 'x-frame-options', 'SAMEORIGIN')
+    expectHeader(api, 'content-security-policy', "frame-ancestors 'self'")
+    // Static files get theirs from dist/client/_headers, which celld's asset
+    // layer does not read.
+    if (runtime !== 'workerd') return
+    const page = await fetch(`${ctx.base}/`)
+    const html = await page.text()
+    expectHeader(page, 'x-content-type-options', 'nosniff')
+    expectHeader(page, 'x-frame-options', 'SAMEORIGIN')
+    // The SPA probe is one HTML file; the SSR probe loads Vite's scripts.
+    const asset = /\/assets\/[^"' )]+\.js/.exec(html)?.[0]
+    if (!asset) return
+    const script = await fetch(`${ctx.base}${asset}`)
+    await script.arrayBuffer()
+    expectHeader(script, 'cache-control', /max-age=31536000, immutable/)
+    expectHeader(script, 'x-content-type-options', 'nosniff')
+  },
+]
+
+const signInLimit: (typeof scenarios)[number] = [
+  'wrong passwords meet the sign-in limit through the RateLimiter object',
+  async (ctx) => {
+    const statuses: number[] = []
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await fetch(`${ctx.base}/api/auth/sign-in/email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: ctx.base },
+        body: JSON.stringify({
+          email: 'nobody@test.dev',
+          password: 'wrong-password-1',
+        }),
+      })
+      await res.text()
+      statuses.push(res.status)
+    }
+    // Three per ten seconds; the auth scenario may have used one of them.
+    if (statuses[0] !== 401 || statuses.at(-1) !== 429) {
+      throw new Error(`statuses: ${statuses.join(' ')}`)
+    }
+  },
+]
+scenarios.push(securityHeaders, signInLimit)
+
 const page = async (ctx: Ctx, path: string) =>
   (
     await fetch(`${ctx.base}${path}`, { headers: { cookie: ctx.cookie } })
@@ -442,6 +503,19 @@ const ssrScenarios: typeof scenarios = [
       }
     },
   ],
+  securityHeaders,
+  [
+    'a page render calls the API with the visitor’s address',
+    async (ctx) => {
+      // The loader reads the session in the isolate. Without an address
+      // better-auth warns once and counts every visitor in one bucket.
+      await page(ctx, '/')
+      await Bun.sleep(500)
+      if (ctx.log.join('').includes('could not determine a client IP')) {
+        throw new Error('an in-isolate auth call arrived without an address')
+      }
+    },
+  ],
 ]
 
 // --- main ------------------------------------------------------------------
@@ -469,7 +543,7 @@ async function runApp(
       await new Promise<void>((resolve) => process.once('SIGINT', resolve))
       throw new Error('stopped by hand')
     }
-    const ctx: Ctx = { base, cookie: '', email: '' }
+    const ctx: Ctx = { base, cookie: '', email: '', log: server.log }
     let appFailed = 0
     const run = async ([name, scenario]: (typeof scenarios)[number]) => {
       const started = Date.now()

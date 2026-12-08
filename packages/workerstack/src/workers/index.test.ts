@@ -212,3 +212,60 @@ test("an SSR loader's API call flushes telemetry through the page request", asyn
     globalThis.fetch = realFetch
   }
 })
+
+test('every response leaves with the security headers, the SPA page too', async () => {
+  const env = {
+    DATABASE_URL: ':memory:',
+    // The assets binding answers like fetch(): its headers cannot be changed.
+    ASSETS: { fetch: async () => Response.redirect('https://app.test/x', 302) },
+  }
+  const worker = createWorker(backendWithJobs())
+  const health = await worker.handler.fetch(
+    new Request('https://app.test/api/health'),
+    env,
+    ctx(),
+  )
+  expect(health.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(health.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+  expect(health.headers.get('strict-transport-security')).toBe(
+    'max-age=31536000',
+  )
+  const page = await worker.handler.fetch(
+    new Request('https://app.test/boards/1'),
+    env,
+    ctx(),
+  )
+  expect(page.status).toBe(302)
+  expect(page.headers.get('location')).toBe('https://app.test/x')
+  expect(page.headers.get('content-security-policy')).toBe(
+    "frame-ancestors 'self'",
+  )
+})
+
+test('securityHeaders in the declaration changes or removes them', async () => {
+  const env = { DATABASE_URL: ':memory:' }
+  const request = () => new Request('https://app.test/api/health')
+  const embedded = createWorker(
+    workerstack({
+      schema: { notes },
+      database: { adapter: libsql() },
+      securityHeaders: { frame: ['https://web.telegram.org'], hsts: false },
+    }),
+  )
+  const response = await embedded.handler.fetch(request(), env, ctx())
+  expect(response.headers.get('content-security-policy')).toBe(
+    "frame-ancestors 'self' https://web.telegram.org",
+  )
+  expect(response.headers.has('x-frame-options')).toBe(false)
+  expect(response.headers.has('strict-transport-security')).toBe(false)
+
+  const off = createWorker(
+    workerstack({
+      schema: { notes },
+      database: { adapter: libsql() },
+      securityHeaders: false,
+    }),
+  )
+  const bare = await off.handler.fetch(request(), env, ctx())
+  expect(bare.headers.has('x-content-type-options')).toBe(false)
+})

@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.8.0
+
+- A stored file the app streams from its own origin can no longer run script
+  as the app. A public bucket without a public URL (a host's shared bucket),
+  local storage and an R2 binding without a presigner stream the file with
+  the type the uploader declared, and sent it `inline`: an SVG or HTML file
+  opened from `/api/files/...` ran its scripts with the reader's session.
+  Such a file (HTML, SVG, XML, JavaScript, or no type) is now sent as a
+  download (`Content-Disposition: attachment`) with
+  `Content-Security-Policy: sandbox`, and every streamed file carries
+  `X-Content-Type-Options: nosniff`. Images still open inline and an SVG in
+  `<img>` still shows. Redirects to a bucket's public URL or a presigned URL
+  are unchanged: those files live on the storage provider's origin.
+- Sign-in limits hold across isolates. better-auth counts attempts in the
+  memory of the isolate that answered, and Cloudflare does not keep a client
+  on one isolate: on a deployed app fourteen wrong passwords in a row, each on
+  its own connection, all got 401, while the same attempts over one
+  connection met the limit of three per ten seconds on the fourth. The
+  counters now live in the RateLimiter Durable Object (`/get-session`, read on
+  every page load, stays in the isolate), and when that object cannot be
+  reached the attempt is counted in the isolate instead of failing. Addresses
+  come from `cf-connecting-ip` before `x-forwarded-for`: a caller behind a
+  forwarding proxy arrives with two addresses in `x-forwarded-for`, which
+  better-auth does not accept, and all such callers shared one bucket. An app
+  that sets `auth.rateLimit.customStorage`, `auth.rateLimit.storage`,
+  `auth.secondaryStorage` or `auth.advanced.ipAddress.ipAddressHeaders` keeps
+  its own. better-auth still turns the limiter on only with
+  `NODE_ENV=production`, which a host sets.
+  Behind a proxy that passes a client's own `CF-Connecting-IP` through
+  (a server not fronted by Cloudflare), that header is whatever the client
+  wrote: such a proxy must set it, as Bunderhost's Caddy does, or the app
+  sets
+  `auth.advanced.ipAddress.ipAddressHeaders`.
+- An API call made in the isolate while rendering a page carries the
+  visitor's address (`cf-connecting-ip`, `x-forwarded-for`, `x-real-ip`), as
+  it already carried the cookie. Such calls arrived with no address at all, so
+  every page render counted against one bucket: `rateLimit` keyed them as
+  `local`, for all visitors together, and better-auth logged "Rate limiting
+  could not determine a client IP" and did the same for the session read.
+- Every response carries security headers:
+  `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Content-Security-Policy: frame-ancestors 'self'` with
+  `X-Frame-Options: SAMEORIGIN`, and over HTTPS
+  `Strict-Transport-Security: max-age=31536000`. The Worker adds them to pages
+  and `/api` responses and leaves a header the app set itself alone.
+  **An app that other sites show in a frame** (a Telegram Mini App, an
+  embedded widget) must list them, or it stops rendering there:
+  `securityHeaders: { frame: ['https://web.telegram.org'] }`; `frame: 'any'`
+  sends no frame rule. `hsts` takes `false` or
+  `{ maxAge, includeSubDomains, preload }`, `headers` adds or replaces single
+  headers (`Permissions-Policy`, a full `Content-Security-Policy`), and
+  `securityHeaders: false` sends none.
+  HSTS is sent when the request is HTTPS, by its URL or by a proxy's
+  `X-Forwarded-Proto: https`.
+- `workerstack build` writes `dist/client/_headers`. A host serves static
+  files without running the Worker, so the same security headers reach them
+  through this file, and Vite's content-hashed files directly in `/assets/`
+  get `Cache-Control: public, max-age=31536000, immutable` instead of the
+  host's `max-age=0, must-revalidate`, which cost a conditional request per
+  file on every page load. An app with its own `public/_headers` keeps it
+  untouched; files of the app's own in `public/assets/` switch the year-long
+  cache off, because their names do not change with their content.
+
 ## 0.7.4
 
 - A Worker's database client sends every statement at once. One libsql

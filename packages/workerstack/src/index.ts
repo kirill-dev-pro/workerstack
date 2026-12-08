@@ -37,6 +37,7 @@ export type {
   StorageAdapterFactory,
 } from './platform'
 export { createMemoryRateLimitStore, resolvePlatform } from './platform'
+export type { SecurityHeadersConfig } from './security-headers'
 export { listSpec } from './api/list-spec'
 export type { ListSpecOptions } from './api/list-spec'
 export type { WorkerstackDb, WorkerstackTx } from './db'

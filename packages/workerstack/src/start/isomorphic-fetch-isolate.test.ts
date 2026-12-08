@@ -39,6 +39,34 @@ test('on the server a registered Worker is called in the isolate with the cookie
   }
 })
 
+test('an in-isolate call carries the visitor’s address, unless the caller set one', async () => {
+  const seen: Request[] = []
+  registerWorker({
+    async fetch(request) {
+      seen.push(request)
+      return new Response('in-isolate')
+    },
+  })
+  rememberWorkerEnv({})
+  const iso = createIsomorphicFetch({
+    isolate: {
+      request: async () =>
+        new Request('https://app.example/boards', {
+          headers: {
+            'cf-connecting-ip': '203.0.113.7',
+            'x-forwarded-for': '203.0.113.7',
+          },
+        }),
+    },
+  })
+  await iso('/api/auth/get-session')
+  expect(seen[0]!.headers.get('cf-connecting-ip')).toBe('203.0.113.7')
+  expect(seen[0]!.headers.get('x-forwarded-for')).toBe('203.0.113.7')
+  expect(seen[0]!.headers.has('x-real-ip')).toBe(false)
+  await iso('/api/notes', { headers: { 'cf-connecting-ip': '198.51.100.1' } })
+  expect(seen[1]!.headers.get('cf-connecting-ip')).toBe('198.51.100.1')
+})
+
 test('without a registered Worker the server path keeps using the network', async () => {
   const urls: string[] = []
   const iso = createIsomorphicFetch({

@@ -12,7 +12,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { generateBlueprint } from '../blueprint-generator'
-import { cleanArtifact, firstFreePort, planDev, runBuild } from './index'
+import {
+  cleanArtifact,
+  firstFreePort,
+  planDev,
+  runBuild,
+  writeAssetHeaders,
+} from './index'
 
 test('firstFreePort skips a port that is taken on 127.0.0.1', async () => {
   const server = createServer()
@@ -134,6 +140,54 @@ test('cleanArtifact removes .assetsignore and every .dev.vars under dist', async
     expect(
       await Bun.file(join(directory, 'dist/server/index.js')).exists(),
     ).toBe(true)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('writeAssetHeaders writes _headers, and leaves the app’s own alone', async () => {
+  const directory = await mkdtemp(
+    join(await realpath(tmpdir()), 'workerstack-headers-'),
+  )
+  const path = join(directory, 'dist/client/_headers')
+  try {
+    await mkdir(join(directory, 'dist/client'), { recursive: true })
+    expect(await writeAssetHeaders(directory, 'dist/client', undefined)).toBe(
+      'written',
+    )
+    const written = await Bun.file(path).text()
+    expect(written).toStartWith('# Written by workerstack build.\n/*\n')
+    expect(written).toContain('  X-Content-Type-Options: nosniff\n')
+    expect(written).toContain(
+      '/assets/:file\n  Cache-Control: public, max-age=31536000, immutable\n',
+    )
+
+    // A file workerstack wrote is replaced: the option may have changed.
+    expect(await writeAssetHeaders(directory, 'dist/client', false)).toBe(
+      'written',
+    )
+    expect(await Bun.file(path).text()).toBe(
+      '# Written by workerstack build.\n/assets/:file\n  Cache-Control: public, max-age=31536000, immutable\n',
+    )
+
+    // The app's own files in public/assets keep their names when they
+    // change, so nothing there may be cached for a year.
+    await mkdir(join(directory, 'public/assets'), { recursive: true })
+    await writeFile(join(directory, 'public/assets/logo.png'), 'png')
+    expect(await writeAssetHeaders(directory, 'dist/client', false)).toBe(
+      'none',
+    )
+    expect(await Bun.file(path).exists()).toBe(false)
+    expect(await writeAssetHeaders(directory, 'dist/client', true)).toBe(
+      'written',
+    )
+    expect(await Bun.file(path).text()).not.toContain('immutable')
+
+    await writeFile(path, '/*\n  X-Robots-Tag: noindex\n')
+    expect(await writeAssetHeaders(directory, 'dist/client', undefined)).toBe(
+      'kept',
+    )
+    expect(await Bun.file(path).text()).toBe('/*\n  X-Robots-Tag: noindex\n')
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

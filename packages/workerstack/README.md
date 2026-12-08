@@ -105,6 +105,52 @@ blueprint and the Drizzle migrations; a host deploys from them.
 Code runs in a Worker isolate: no file system, no child processes, no native
 modules, and CPU time per request is limited.
 
+## Security defaults
+
+Every response carries `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: strict-origin-when-cross-origin`, a rule that only the app
+itself may show it in a frame (`Content-Security-Policy: frame-ancestors
+'self'` and `X-Frame-Options: SAMEORIGIN`) and, over HTTPS,
+`Strict-Transport-Security: max-age=31536000`. The Worker adds them to its own
+responses (pages and `/api`), keeping any header the app already set.
+`workerstack build` writes the same headers to `dist/client/_headers` for the
+static files a host serves without running the Worker, and gives Vite's
+hashed files in `/assets/` a year of browser cache
+(`Cache-Control: public, max-age=31536000, immutable`).
+
+```ts
+workerstack({
+  // An app shown inside another site, such as a Telegram Mini App:
+  securityHeaders: {
+    frame: ['https://web.telegram.org'], // 'self' | 'none' | 'any' | origins
+    hsts: { includeSubDomains: true }, // or false
+    headers: {
+      'Permissions-Policy': 'camera=(), microphone=()',
+      // A full policy replaces the frame rule; keep frame-ancestors in it.
+      'Content-Security-Policy': "default-src 'self'; frame-ancestors 'self'",
+    },
+  },
+})
+```
+
+`securityHeaders: false` sends none. An app with its own `public/_headers`
+keeps that file as it is, and files the app puts in `public/assets/` switch
+the year-long cache off, since their names do not change with their content.
+
+A file from a bucket that the app streams itself (a public bucket without a
+public URL, local storage) carries the type its uploader declared. HTML, SVG,
+XML and JavaScript files are therefore sent as downloads with
+`Content-Security-Policy: sandbox`, so an uploaded page cannot run script as
+the app; images open inline as before.
+
+Sign-in limits are better-auth's (three sign-ins or sign-ups per ten seconds
+per address, on in production), counted in the RateLimiter Durable Object so
+that every isolate sees the same count, and keyed by `cf-connecting-ip`. On a
+server without Cloudflare in front, the proxy must set that header itself
+(Bunderhost's does); otherwise set `auth.advanced.ipAddress.ipAddressHeaders`. An
+app that sets `auth.rateLimit.customStorage`, `auth.rateLimit.storage` or
+`auth.secondaryStorage` keeps its own.
+
 ## Package subpaths
 
 - `workerstack` — `workerstack()`, the backend declaration

@@ -52,6 +52,7 @@ import {
   withEmailAuthDefaults,
   withPasswordDefaults,
 } from './auth'
+import { withRateLimitDefaults } from './auth-rate-limit'
 import {
   resolveConfig,
   type BetterAuthConfig,
@@ -428,7 +429,10 @@ export async function materializeWorkerstack<
         createAuth<TAuthConfig>(
           db,
           withEmailAuthDefaults(
-            withPasswordDefaults(authConfig),
+            withPasswordDefaults(
+              // Only a store the host supplied is shared between isolates.
+              withRateLimitDefaults(authConfig, overrides.platform?.rateLimit),
+            ),
             authEmail ?? ({ send: async () => ({}) } satisfies EmailFacade),
             Boolean(authEmail),
           ),

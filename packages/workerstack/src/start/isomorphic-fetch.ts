@@ -2,6 +2,13 @@ import { registeredWorker } from '../workers/registry'
 
 type IsolateContext = { request: () => Promise<Request> }
 
+/** What the rate limiters read a client's address from. */
+const CLIENT_ADDRESS_HEADERS = [
+  'cf-connecting-ip',
+  'x-forwarded-for',
+  'x-real-ip',
+]
+
 /** Longest a context-less in-isolate call waits for its background work. */
 export const PENDING_WAIT_MS = 2_000
 
@@ -18,7 +25,7 @@ async function settleWithin(promises: Promise<unknown>[], ms: number) {
  * SSR-aware fetch: the browser passes `/api/...` through as-is. On the server,
  * when this isolate runs the workerstack Worker (a package Worker entry
  * registered it), a relative URL goes to that Worker without a network hop and
- * carries the incoming request's cookie. Otherwise relative URLs are resolved against APP_URL when configured. This
+ * carries the incoming request's cookie and client address. Otherwise relative URLs are resolved against APP_URL when configured. This
  * keeps an internal HTTP reverse-proxy connection from triggering an HTTPS
  * redirect. Without APP_URL, use the incoming request's origin (via
  * @tanstack/react-start/server), then BETTER_AUTH_URL / localhost:3000.
@@ -49,6 +56,13 @@ export function createIsomorphicFetch(
       const headers = new Headers(init?.headers)
       const cookie = incoming.headers.get('cookie')
       if (cookie && !headers.has('cookie')) headers.set('cookie', cookie)
+      // The call is made for the visitor, so it carries the visitor's
+      // address. Without it every page render counted against one shared
+      // rate-limit bucket, the API's and better-auth's alike.
+      for (const name of CLIENT_ADDRESS_HEADERS) {
+        const value = incoming.headers.get(name)
+        if (value && !headers.has(name)) headers.set(name, value)
+      }
       const url = new URL(input, new URL(incoming.url).origin)
       const request = new Request(url, { ...init, headers })
       // The API handler's background work (a Scheduler notify, a telemetry

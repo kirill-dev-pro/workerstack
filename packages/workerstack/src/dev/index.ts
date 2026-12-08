@@ -8,11 +8,16 @@ import { createServer } from 'node:net'
 import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { BACKEND_INTERNALS } from '../backend-internals'
 import { parseWorkerBlueprintYaml } from '../blueprint'
 import { generateBlueprint } from '../blueprint-generator'
+import {
+  assetHeadersFile,
+  type SecurityHeadersInput,
+} from '../security-headers'
 import { workerPlanFromBlueprint } from '../worker-plan'
 import { missingDurableObjectExports } from '../workers/artifact-exports'
-import { runWranglerCommand } from '../workers/wrangler'
+import { loadBackend, runWranglerCommand } from '../workers/wrangler'
 import { resolveBinary } from './binaries'
 import { devSecret, devVars, readUserEnv } from './env'
 import { ProcessGroup, type ProcessSpec } from './processes'
@@ -91,6 +96,39 @@ export async function cleanArtifact(directory: string): Promise<string[]> {
     }
   }
   return removed
+}
+
+const GENERATED_HEADERS = '# Written by workerstack build.'
+
+/**
+ * Writes `_headers` into the client build: the host's static asset layer
+ * serves those files without running the Worker, so their headers have to
+ * come from this file. An app that ships its own (`public/_headers`, which
+ * Vite copied here) keeps it untouched.
+ */
+export async function writeAssetHeaders(
+  directory: string,
+  assets: string,
+  input: SecurityHeadersInput,
+): Promise<'written' | 'kept' | 'none'> {
+  const path = join(directory, assets, '_headers')
+  const existing = await readFile(path, 'utf8').catch(() => undefined)
+  if (existing !== undefined && !existing.startsWith(GENERATED_HEADERS))
+    return 'kept'
+  // A file the app put in public/assets keeps its name when its content
+  // changes; a year of browser cache would pin the old one.
+  const own = await readdir(join(directory, 'public/assets'), {
+    withFileTypes: true,
+  }).catch(() => [])
+  const text = assetHeadersFile(input, {
+    immutableAssets: !own.some((entry) => entry.isFile()),
+  })
+  if (!text) {
+    await rm(path, { force: true })
+    return 'none'
+  }
+  await writeFile(path, `${GENERATED_HEADERS}\n${text}`)
+  return 'written'
 }
 
 async function hasViteConfig(directory: string) {
@@ -341,5 +379,15 @@ export async function runBuild(options: {
     )
     return 1
   }
+  const { backend } = await loadBackend(directory)
+  const headers = await writeAssetHeaders(
+    directory,
+    plan.artifact.assets,
+    backend[BACKEND_INTERNALS].securityHeaders,
+  )
+  if (headers === 'written')
+    console.log(`wrote ${plan.artifact.assets}/_headers`)
+  if (headers === 'kept')
+    console.log(`kept the app's own ${plan.artifact.assets}/_headers`)
   return 0
 }

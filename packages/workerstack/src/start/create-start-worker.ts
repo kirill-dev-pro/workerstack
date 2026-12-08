@@ -5,7 +5,7 @@ import type { ExecutionContextLike, WorkerEnv } from '../workers/types'
 
 import { workerTelemetry } from '../workers/app'
 import { withWorkerContext } from '../workers/context'
-import { createWorker } from '../workers/index'
+import { createWorker, workerSecurityHeaders } from '../workers/index'
 import { rememberWorkerEnv } from '../workers/registry'
 
 /** `/projects/42/tasks/01HX…` → `/projects/:id/tasks/:id`, as Bunderhost labels pages. */
@@ -43,6 +43,8 @@ export function createStartWorker<TApp = any>(
   startHandler?: StartHandler,
 ) {
   const worker = createWorker(backend)
+  // The API's responses get theirs in the worker; these are the pages.
+  const secure = workerSecurityHeaders(backend)
   let start = startHandler
   const serve = async (
     request: Request,
@@ -59,14 +61,14 @@ export function createStartWorker<TApp = any>(
     // A render never starts the app on its own: it is timed through the
     // isolate's reporter, which the app shares once something starts it.
     const telemetry = workerTelemetry(env)
-    if (!telemetry) return start(request)
+    if (!telemetry) return secure(request, await start(request))
     // SSR is timed per normalized path and a thrown render is an error.
     const startedAt = performance.now()
     let status = 200
     try {
       const response = await start(request)
       status = response.status
-      return response
+      return secure(request, response)
     } catch (error) {
       status = 500
       telemetry.captureException(error, {

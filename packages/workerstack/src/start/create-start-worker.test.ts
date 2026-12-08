@@ -111,3 +111,30 @@ test('a timed render does not start the app', async () => {
     globalThis.fetch = realFetch
   }
 })
+
+test('a rendered page leaves with the security headers and keeps its own', async () => {
+  resetRegistryForTests()
+  const backend = workerstack({
+    schema: {},
+    database: { adapter: { driver: 'libsql' } } as never,
+  })
+  const worker = createStartWorker(
+    backend,
+    async () =>
+      new Response('<html></html>', {
+        headers: {
+          'content-type': 'text/html',
+          'referrer-policy': 'no-referrer',
+        },
+      }),
+  )
+  const page = await worker.handler.fetch(
+    new Request('https://app.example/'),
+    { AUTH_SECRET: 'x' },
+    { waitUntil() {} },
+  )
+  expect(page.headers.get('referrer-policy')).toBe('no-referrer')
+  expect(page.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(page.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+  expect(page.headers.get('strict-transport-security')).toBe('max-age=31536000')
+})
