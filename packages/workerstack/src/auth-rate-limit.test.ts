@@ -112,3 +112,19 @@ test('defaults fill gaps and leave the app’s own choices alone', () => {
     ipAddress: { ipAddressHeaders: ['x-real-ip'], ipv6Subnet: 56 },
   })
 })
+
+test('production turns the limits on, whatever better-auth sees in process.env', () => {
+  const store = createMemoryRateLimitStore()
+  expect(withRateLimitDefaults({}, store, true).rateLimit?.enabled).toBe(true)
+  expect(withRateLimitDefaults({}, undefined, true).rateLimit).toEqual({
+    enabled: true,
+  })
+  expect(
+    withRateLimitDefaults({ rateLimit: { enabled: false } }, store, true)
+      .rateLimit?.enabled,
+  ).toBe(false)
+  // Elsewhere the choice stays better-auth's.
+  expect(
+    withRateLimitDefaults({}, store, false).rateLimit?.enabled,
+  ).toBeUndefined()
+})

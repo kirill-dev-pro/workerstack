@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Sign-in limits work on a server. better-auth turns them on only in
+  production and reads that from `process.env`, which celld does not fill, so
+  a Workerstack app on its own server limited no sign-in attempts at all.
+  The app's own `NODE_ENV` decides now. Apps on Cloudflare were not affected.
+- The app-creating skill sets up linting and formatting with Bun 1.5
+  (`bun lint`, `bun fmt`) instead of Uncheck, Oxlint and Oxfmt, and a commit
+  hook in `.githooks`. Existing apps need no change.
+
 ## 0.8.0
 
 - A stored file the app streams from its own origin can no longer run script

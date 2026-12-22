@@ -227,6 +227,20 @@ async function setup(appDir: string) {
 
 type Ctx = { base: string; cookie: string; email: string; log: string[] }
 
+/**
+ * A request as it reaches the runtime in production. Cloudflare (and wrangler)
+ * name the visitor's address themselves; in front of celld the host's proxy
+ * does, and there is none here.
+ */
+function fetch(url: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers)
+  if (runtime === 'celld') {
+    headers.set('cf-connecting-ip', '203.0.113.7')
+    headers.set('x-forwarded-for', '203.0.113.7')
+  }
+  return globalThis.fetch(url, { ...init, headers })
+}
+
 async function json(res: Response) {
   const text = await res.text()
   if (!res.ok) throw new Error(`${res.status} ${res.url}: ${text}`)

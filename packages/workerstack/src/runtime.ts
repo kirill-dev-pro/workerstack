@@ -431,7 +431,11 @@ export async function materializeWorkerstack<
           withEmailAuthDefaults(
             withPasswordDefaults(
               // Only a store the host supplied is shared between isolates.
-              withRateLimitDefaults(authConfig, overrides.platform?.rateLimit),
+              withRateLimitDefaults(
+                authConfig,
+                overrides.platform?.rateLimit,
+                env.NODE_ENV === 'production',
+              ),
             ),
             authEmail ?? ({ send: async () => ({}) } satisfies EmailFacade),
             Boolean(authEmail),

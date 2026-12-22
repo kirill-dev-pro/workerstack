@@ -61,10 +61,16 @@ export function hostRateLimitStorage(store: RateLimitStore): {
  * Only fills gaps: an app that chose its own rate-limit storage, secondary
  * storage or address headers keeps them. Without a host store (tests, Bun
  * tooling) better-auth's own in-memory counter stays in place.
+ *
+ * better-auth limits only in production, and decides that from
+ * `process.env.NODE_ENV` when its module loads. celld passes variables to the
+ * handler and not to `process.env`, so there it limited nothing: `production`
+ * is what the resolved environment says.
  */
 export function withRateLimitDefaults(
   cfg: BetterAuthConfig,
   store: RateLimitStore | undefined,
+  production = false,
 ): BetterAuthConfig {
   const ipAddress = cfg.advanced?.ipAddress
   const out: BetterAuthConfig = {
@@ -76,6 +82,7 @@ export function withRateLimitDefaults(
         ipAddressHeaders: ipAddress?.ipAddressHeaders ?? IP_HEADERS,
       },
     },
+    ...(production && { rateLimit: { enabled: true, ...cfg.rateLimit } }),
   }
   if (
     !store ||
@@ -86,6 +93,6 @@ export function withRateLimitDefaults(
     return out
   return {
     ...out,
-    rateLimit: { ...cfg.rateLimit, customStorage: hostRateLimitStorage(store) },
+    rateLimit: { ...out.rateLimit, customStorage: hostRateLimitStorage(store) },
   }
 }
