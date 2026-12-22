@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1
 
 - Sign-in limits work on a server. better-auth turns them on only in
   production and reads that from `process.env`, which celld does not fill, so
