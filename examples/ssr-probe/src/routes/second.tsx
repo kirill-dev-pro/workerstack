@@ -6,7 +6,10 @@ import { api } from '../api'
 const countNotes = createServerFn({ method: 'GET' }).handler(async () =>
   api.notes.list.call({ limit: 100 }).then(
     (page) => ({ status: 200, count: page.items.length }),
-    (error: { status?: number }) => ({ status: error.status ?? 500, count: -1 }),
+    (error: { status?: number }) => ({
+      status: error.status ?? 500,
+      count: -1,
+    }),
   ),
 )
 

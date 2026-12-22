@@ -1,4 +1,3 @@
-import { generateTypeId, typeid } from 'workerstack'
 import { sql } from 'drizzle-orm'
 import {
   index,
@@ -7,6 +6,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
+import { generateTypeId, typeid } from 'workerstack'
 
 export * from 'workerstack/schema'
 
@@ -41,15 +41,21 @@ export const session = sqliteTable('session', {
 })
 
 export const account = sqliteTable('account', {
-  id: typeid('account').primaryKey().$defaultFn(() => generateTypeId('account')),
+  id: typeid('account')
+    .primaryKey()
+    .$defaultFn(() => generateTypeId('account')),
   accountId: text('accountId').notNull(),
   providerId: text('providerId').notNull(),
-  userId: typeid('user').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  userId: typeid('user')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
   accessToken: text('accessToken'),
   refreshToken: text('refreshToken'),
   idToken: text('idToken'),
   accessTokenExpiresAt: integer('accessTokenExpiresAt', { mode: 'timestamp' }),
-  refreshTokenExpiresAt: integer('refreshTokenExpiresAt', { mode: 'timestamp' }),
+  refreshTokenExpiresAt: integer('refreshTokenExpiresAt', {
+    mode: 'timestamp',
+  }),
   scope: text('scope'),
   password: text('password'),
   createdAt: integer('createdAt', { mode: 'timestamp' }).notNull(),
@@ -57,7 +63,9 @@ export const account = sqliteTable('account', {
 })
 
 export const verification = sqliteTable('verification', {
-  id: typeid('verification').primaryKey().$defaultFn(() => generateTypeId('verification')),
+  id: typeid('verification')
+    .primaryKey()
+    .$defaultFn(() => generateTypeId('verification')),
   identifier: text('identifier').notNull(),
   value: text('value').notNull(),
   expiresAt: integer('expiresAt', { mode: 'timestamp' }).notNull(),

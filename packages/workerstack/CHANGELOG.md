@@ -125,7 +125,7 @@
   supports it creates a bucket per declared bucket, makes the `public` ones
   publicly readable and passes each with its own key in
   `WORKERSTACK_STORAGE_CONFIG` (JSON: `{ "buckets": { "<name>": { bucket,
-endpoint, region, accessKeyId, secretAccessKey, visibility, publicUrl } } }`).
+  endpoint, region, accessKeyId, secretAccessKey, visibility, publicUrl } } }`).
   Each declared bucket then uses only its own bucket. The config wins over the
   shared `WORKERSTACK_S3_*` bucket and code-level `local`/`s3` settings, a
   declared bucket missing from it stops the app at start, and a malformed one
@@ -446,7 +446,7 @@ configs from `WorkerPlan` must update (`durableObjects.migrations` is now
 - A cold `workerstack dev` starts. The ssr environment found the app's
   dependencies one request at a time, re-optimized on each, and stopped on a
   chunk the previous pass had deleted (`The file does not exist at
-.../deps_ssr/...`). The Vite plugin now scans the app's code up front.
+  .../deps_ssr/...`). The Vite plugin now scans the app's code up front.
 
 ## 0.1.1
 

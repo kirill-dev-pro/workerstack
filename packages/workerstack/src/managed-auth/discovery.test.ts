@@ -47,12 +47,17 @@ test('discovery uses Workers-compatible manual redirects and rejects redirects',
   let mode: RequestRedirect | undefined
   globalThis.fetch = (async (_input, options) => {
     mode = options?.redirect
-    return new Response(null, {status: 302, headers: {location: 'https://untrusted.example'}})
+    return new Response(null, {
+      status: 302,
+      headers: { location: 'https://untrusted.example' },
+    })
   }) as typeof fetch
   try {
     const result = await getManagedProviders(config)
     expect(mode).toBe('manual')
     expect(result.state).toBe('unavailable')
     expect(result.providers).toEqual([])
-  } finally { globalThis.fetch = original }
+  } finally {
+    globalThis.fetch = original
+  }
 })

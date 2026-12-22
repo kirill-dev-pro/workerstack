@@ -1,8 +1,8 @@
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { workerstack, generateTypeId, typeid } from 'workerstack'
 import { libsql } from 'workerstack/libsql'
 // Workerstack's own tables — file metadata, idempotency, jobs, email log.
 import * as internal from 'workerstack/schema'
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 export const todos = sqliteTable('todos', {
   id: typeid('todo')

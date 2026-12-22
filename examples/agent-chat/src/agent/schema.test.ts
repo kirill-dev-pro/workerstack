@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import { generateTypeId } from 'workerstack'
 import { mockAuthSession } from 'workerstack/testing'
-import { eq } from 'drizzle-orm'
 
 import {
   agentCommitmentDependencies,

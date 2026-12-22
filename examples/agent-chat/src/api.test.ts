@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mockAuthSession } from 'workerstack/testing'
 import { eq } from 'drizzle-orm'
+import { mockAuthSession } from 'workerstack/testing'
 
 import { remember } from './agent/memory'
 import { getOrCreateThread } from './agent/runtime'

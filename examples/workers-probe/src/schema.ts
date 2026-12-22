@@ -1,5 +1,5 @@
-import { generateTypeId, typeid } from 'workerstack'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { generateTypeId, typeid } from 'workerstack'
 
 /**
  * Better Auth tables. `role` drives the admin dashboard; it is never writable

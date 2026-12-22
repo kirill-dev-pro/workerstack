@@ -91,11 +91,11 @@ if (room) {
 
 Give each kind of data one owner:
 
-| Data | Owner |
-|---|---|
-| The document body, its edit log, comments and cursors inside it | the room's SQLite (`this.ctx.storage.sql`) |
-| Users, workspaces, permissions, sharing | the app database (Turso) |
-| The document catalog: id, title, owner, size, `updatedAt`, `rev`, `deletedAt` | the app database; the room writes its row |
+| Data                                                                          | Owner                                      |
+| ----------------------------------------------------------------------------- | ------------------------------------------ |
+| The document body, its edit log, comments and cursors inside it               | the room's SQLite (`this.ctx.storage.sql`) |
+| Users, workspaces, permissions, sharing                                       | the app database (Turso)                   |
+| The document catalog: id, title, owner, size, `updatedAt`, `rev`, `deletedAt` | the app database; the room writes its row  |
 
 - The room keeps a monotonic `rev` and writes its catalog row after a delay
   (an alarm every 30–60 s, and when the last participant leaves) with

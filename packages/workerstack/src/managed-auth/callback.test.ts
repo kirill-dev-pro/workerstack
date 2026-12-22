@@ -100,7 +100,9 @@ for (const scenario of [
       )
       expect(callback.status).toBe(302)
       if (scenario === 'valid') {
-        expect(new URL(callback.headers.get('location')!,appURL).href).toBe(appURL + '/profile')
+        expect(new URL(callback.headers.get('location')!, appURL).href).toBe(
+          appURL + '/profile',
+        )
         const session = await auth.api.getSession({
           headers: new Headers({ cookie: cookieHeader(callback) }),
         })

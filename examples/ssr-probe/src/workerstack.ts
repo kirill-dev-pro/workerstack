@@ -1,9 +1,9 @@
+import * as v from 'valibot'
 // The SSR app that scripts/workers-integration.ts runs on celld and workerd:
 // the workers-probe backend behind TanStack Start pages.
 import { workerstack } from 'workerstack'
 import { defineAccess } from 'workerstack/access'
 import { libsql } from 'workerstack/libsql'
-import * as v from 'valibot'
 
 import * as schema from './schema'
 

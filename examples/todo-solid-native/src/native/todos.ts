@@ -1,6 +1,6 @@
+import { action, createOptimisticStore, onCleanup } from 'solid-js'
 import { createClient, createLiveView } from 'workerstack/client'
 import { createLiveStore } from 'workerstack/client-solid'
-import { action, createOptimisticStore, onCleanup } from 'solid-js'
 
 import type { App } from '../workerstack'
 

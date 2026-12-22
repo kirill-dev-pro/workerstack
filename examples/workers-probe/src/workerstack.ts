@@ -1,10 +1,10 @@
+import * as v from 'valibot'
 // The app that scripts/workers-integration.ts runs on celld and workerd. It
 // uses each Worker-facing feature once: auth, CRUD, a job, a cron, realtime,
 // file upload, and rate limiting.
 import { workerstack } from 'workerstack'
 import { defineAccess } from 'workerstack/access'
 import { libsql } from 'workerstack/libsql'
-import * as v from 'valibot'
 
 import * as schema from './schema'
 

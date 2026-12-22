@@ -1,5 +1,5 @@
-import { generateTypeId } from 'workerstack'
 import { and, eq, inArray } from 'drizzle-orm'
+import { generateTypeId } from 'workerstack'
 
 import type { AgentRuntimeContext } from './runtime'
 

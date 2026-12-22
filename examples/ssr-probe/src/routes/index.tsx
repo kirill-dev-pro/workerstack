@@ -5,12 +5,13 @@ import { api } from '../api'
 
 export const Route = createFileRoute('/')({
   loader: async () => {
-    const events = await api.events.list
-      .call({ limit: 5 })
-      .then(
-        (page) => ({ status: 200, count: page.items.length }),
-        (error: { status?: number }) => ({ status: error.status ?? 500, count: -1 }),
-      )
+    const events = await api.events.list.call({ limit: 5 }).then(
+      (page) => ({ status: 200, count: page.items.length }),
+      (error: { status?: number }) => ({
+        status: error.status ?? 500,
+        count: -1,
+      }),
+    )
     return { events, renderedAt: new Date().toISOString() }
   },
   component: Home,

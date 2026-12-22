@@ -3,7 +3,7 @@
 //   bun analyse.ts <file.cpuprofile> [--top 30] [--interval 50] [--match name]
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 const [file, ...rest] = process.argv.slice(2)
 let top = 30

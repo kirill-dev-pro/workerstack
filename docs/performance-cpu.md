@@ -20,7 +20,7 @@ about 104k on Scheduler alarms (8.7k alarms a day, about 12 ms each).
 - **The Scheduler re-armed once per fresh isolate.** (Cheap per alarm, about
   2 ms in production, but about 8.7k a day.) Each new isolate's
   `startScheduler` sent the same `/notify` as an enqueue. That pulled the alarm
-  to *now*, and the alarm that found nothing scheduled a one-second retry:
+  to _now_, and the alarm that found nothing scheduled a one-second retry:
   **2 alarms per fresh isolate**, measured. That matches production's alarm
   count (8.7k/day) being close to its fetch count (9.4k/day). Production
   Observability shows about 4.9k Scheduler `fetch` events in 24 h: one notify
@@ -78,32 +78,32 @@ isolate does, but compare ratios, not absolute values.
 First request of a fresh isolate, full config (Scheduler colocated, so its
 app start is included), 3 runs each, then the next 4 requests:
 
-| route | cold, ms | warm, ms |
-|---|---|---|
-| `GET /api/health` | 47–52 | 0.5–1 |
-| `GET /api/auth/get-session` | 15–50 | 1–2 |
-| `POST /api/rpc/agents/recordVisit` | 50–55 | 2–2.9 |
-| `GET /api/posthog/static/surveys.js` (proxy) | 64 | 0.7–2 |
-| `GET /assets/<stale>.css` (404 through SSR) | 76–82 | 2–2.9 |
-| `GET /` (SSR) | 85–87 | 3–4.7 (2nd request 15) |
-| `GET /agents` (SSR + DB) | 114–122 | 9–11 |
+| route                                        | cold, ms | warm, ms               |
+| -------------------------------------------- | -------- | ---------------------- |
+| `GET /api/health`                            | 47–52    | 0.5–1                  |
+| `GET /api/auth/get-session`                  | 15–50    | 1–2                    |
+| `POST /api/rpc/agents/recordVisit`           | 50–55    | 2–2.9                  |
+| `GET /api/posthog/static/surveys.js` (proxy) | 64       | 0.7–2                  |
+| `GET /assets/<stale>.css` (404 through SSR)  | 76–82    | 2–2.9                  |
+| `GET /` (SSR)                                | 85–87    | 3–4.7 (2nd request 15) |
+| `GET /agents` (SSR + DB)                     | 114–122  | 9–11                   |
 
 Fetch only (no Scheduler in the isolate): `/api/health` 30–33,
 `get-session` 31–33, `recordVisit` 35–36.
 
 ### Where the cold milliseconds go (fetch-only `/api/health`, 30 ms)
 
-| ms | what | owner |
-|---|---|---|
-| 6.9 | `backend.start()` → `inspectConfig` → `buildManifest` + `describeApiOperations` (walks every procedure) | framework |
-| 5.9 | the app's auth builder (`organization()` plugin, `new Stripe()`) run by `resolveAuthConfig` | app code, called eagerly by the framework |
-| 2.1 + 1.8 | `betterAuth()` construction and its async context init | framework (eager) |
-| 1.6 | `drizzle({ schema })` relational config for the whole schema | framework / drizzle |
-| 1.6 | CRUD router build | framework |
-| 1.4 / 0.6 | oRPC `OpenAPIHandler` / `RPCHandler` matcher index | framework |
-| 0.9 + 0.6 | API router merge, registry checks | framework |
-| ~3 | `@sentry/cloudflare` `withSentry` wrappers (SDK inactive locally: no DSN) | app |
-| rest | first execution of the request path (oRPC, valibot, libsql hrana client) | — |
+| ms        | what                                                                                                    | owner                                     |
+| --------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 6.9       | `backend.start()` → `inspectConfig` → `buildManifest` + `describeApiOperations` (walks every procedure) | framework                                 |
+| 5.9       | the app's auth builder (`organization()` plugin, `new Stripe()`) run by `resolveAuthConfig`             | app code, called eagerly by the framework |
+| 2.1 + 1.8 | `betterAuth()` construction and its async context init                                                  | framework (eager)                         |
+| 1.6       | `drizzle({ schema })` relational config for the whole schema                                            | framework / drizzle                       |
+| 1.6       | CRUD router build                                                                                       | framework                                 |
+| 1.4 / 0.6 | oRPC `OpenAPIHandler` / `RPCHandler` matcher index                                                      | framework                                 |
+| 0.9 + 0.6 | API router merge, registry checks                                                                       | framework                                 |
+| ~3        | `@sentry/cloudflare` `withSentry` wrappers (SDK inactive locally: no DSN)                               | app                                       |
+| rest      | first execution of the request path (oRPC, valibot, libsql hrana client)                                | —                                         |
 
 `get-session` adds better-auth's own cold request path (about 8 ms of
 `better-auth` self time). SSR adds TanStack Start / React rendering, which is
@@ -111,10 +111,10 @@ cold-compiled on the first render: `/` is 85 ms cold and 3–4 ms warm.
 
 ### Scheduler
 
-| | alarms per fresh isolate (5 isolates) |
-|---|---|
-| 0.2.2 | 2, 2, 2, 2, 2 |
-| perf branch | 1 (chain was not armed), 0, 0, 0, 0 |
+|             | alarms per fresh isolate (5 isolates) |
+| ----------- | ------------------------------------- |
+| 0.2.2       | 2, 2, 2, 2, 2                         |
+| perf branch | 1 (chain was not armed), 0, 0, 0, 0   |
 
 A warm idle alarm cycle costs about 2 ms locally. Production's 12 ms per alarm
 suggests the Scheduler's isolate is usually cold too: each alarm starts the
@@ -143,15 +143,15 @@ scheduler-role app (auth included until this branch).
 
 ## Changes on `perf/request-cpu`
 
-| commit | change |
-|---|---|
-| `perf(workers): a new isolate only re-arms a dead Scheduler alarm chain` | `startScheduler` sends `/notify` with `ensure`: it arms an alarm only if none is set and never starts the retry alarm. Enqueues and cron triggers keep the old semantics. |
-| `perf(backend): build the manifest on first read, not on every start` | `inspectConfig` returns a lazy `manifest`. `start()` reads it only to check a hosted blueprint file. |
-| `perf(workers): build Better Auth on first use in a Worker isolate` | `start({ deferAuth })`, set by the Workers `appFor`: the auth config builder and `betterAuth()` run on the first `/api/auth` request, session resolution or `app.auth` read. Other hosts, and apps with `openapi`, still build auth at start. |
-| `perf(runtime): construct the RPC and OpenAPI handlers on first use` | each oRPC handler indexes every procedure in its constructor. |
-| `perf(start): time SSR without starting the app` | `createStartWorker` timed SSR through `appFor` and so started the app on a render. A per-isolate reporter (`Platform.telemetry`) now serves both. |
-| `feat(workers): worker.app(env) returns the isolate's started app` | lets an SSR entry get the app (and register the env) without an internal request. |
-| `chore(bench): cold-isolate CPU benchmark for Workers apps` | `scripts/bench-cpu/`. |
+| commit                                                                   | change                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `perf(workers): a new isolate only re-arms a dead Scheduler alarm chain` | `startScheduler` sends `/notify` with `ensure`: it arms an alarm only if none is set and never starts the retry alarm. Enqueues and cron triggers keep the old semantics.                                                                     |
+| `perf(backend): build the manifest on first read, not on every start`    | `inspectConfig` returns a lazy `manifest`. `start()` reads it only to check a hosted blueprint file.                                                                                                                                          |
+| `perf(workers): build Better Auth on first use in a Worker isolate`      | `start({ deferAuth })`, set by the Workers `appFor`: the auth config builder and `betterAuth()` run on the first `/api/auth` request, session resolution or `app.auth` read. Other hosts, and apps with `openapi`, still build auth at start. |
+| `perf(runtime): construct the RPC and OpenAPI handlers on first use`     | each oRPC handler indexes every procedure in its constructor.                                                                                                                                                                                 |
+| `perf(start): time SSR without starting the app`                         | `createStartWorker` timed SSR through `appFor` and so started the app on a render. A per-isolate reporter (`Platform.telemetry`) now serves both.                                                                                             |
+| `feat(workers): worker.app(env) returns the isolate's started app`       | lets an SSR entry get the app (and register the env) without an internal request.                                                                                                                                                             |
+| `chore(bench): cold-isolate CPU benchmark for Workers apps`              | `scripts/bench-cpu/`.                                                                                                                                                                                                                         |
 
 Behaviour: `bun run test` passes (838 package tests, 40 script tests), with
 new tests for `ensure`, deferred auth (identical responses with and without,
@@ -166,22 +166,23 @@ the 2 requests that follow in the same isolate. The app is airealty at the
 same commit; only the workerstack build differs (0.2.2 from npm vs this
 branch, packed).
 
-| route type | route | 0.2.2 cold | branch cold | Δ | 0.2.2 warm | branch warm |
-|---|---|---|---|---|---|---|
-| health (framework floor) | `GET /api/health` | 29.8 | 14.2 | −52% | 0.5 | 0.6 |
-| auth session | `GET /api/auth/get-session` | 31.3 | 23.5 | −25% | 1.2 | 1.1 |
-| API RPC | `POST /api/rpc/agents/recordVisit` | 35.1 | 18.3 | −48% | 2.2 | 2.5 |
-| static proxy | `GET /api/posthog/static/surveys.js` | 47.3 | 30.3 | −36% | 1.4 | 1.4 |
-| asset miss (SSR 404) | `GET /assets/styles-stale.css` | 61.7 | 44.7 | −28% | 2.2 | 2.1 |
-| SSR page | `GET /` | 76.5 | 61.7 | −19% | 3.8 | 4.2 |
+| route type               | route                                | 0.2.2 cold | branch cold | Δ    | 0.2.2 warm | branch warm |
+| ------------------------ | ------------------------------------ | ---------- | ----------- | ---- | ---------- | ----------- |
+| health (framework floor) | `GET /api/health`                    | 29.8       | 14.2        | −52% | 0.5        | 0.6         |
+| auth session             | `GET /api/auth/get-session`          | 31.3       | 23.5        | −25% | 1.2        | 1.1         |
+| API RPC                  | `POST /api/rpc/agents/recordVisit`   | 35.1       | 18.3        | −48% | 2.2        | 2.5         |
+| static proxy             | `GET /api/posthog/static/surveys.js` | 47.3       | 30.3        | −36% | 1.4        | 1.4         |
+| asset miss (SSR 404)     | `GET /assets/styles-stale.css`       | 61.7       | 44.7        | −28% | 2.2        | 2.1         |
+| SSR page                 | `GET /`                              | 76.5       | 61.7        | −19% | 3.8        | 4.2         |
 
 The Scheduler gets 2 alarms per fresh isolate on 0.2.2 and 0 on the branch
 (after the first isolate re-arms a dead chain).
 
 Synthetic app in Bun (`start-bench.ts`, median of 15 fresh processes, start
-+ first request): health 20.5 → 16.0, RPC 21.6 → 12.6, get-session 23.8 →
-19.4 ms. In Bun the share moved into the first request is larger, because
-start-up no longer pre-warms code the request path shares with it.
+
+- first request): health 20.5 → 16.0, RPC 21.6 → 12.6, get-session 23.8 →
+  19.4 ms. In Bun the share moved into the first request is larger, because
+  start-up no longer pre-warms code the request path shares with it.
 
 ### What this means for production
 

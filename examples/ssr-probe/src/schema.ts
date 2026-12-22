@@ -1,5 +1,5 @@
-import { generateTypeId, typeid } from 'workerstack'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { generateTypeId, typeid } from 'workerstack'
 
 // Workerstack's own tables, so committed migrations create them for hosting.
 export * from 'workerstack/schema'

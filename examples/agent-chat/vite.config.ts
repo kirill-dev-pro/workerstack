@@ -1,7 +1,7 @@
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import react from '@vitejs/plugin-react'
-import { workerstack } from 'workerstack/vite'
 import { defineConfig } from 'vite'
+import { workerstack } from 'workerstack/vite'
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },

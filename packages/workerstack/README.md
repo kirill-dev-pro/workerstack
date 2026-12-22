@@ -16,11 +16,11 @@ bun add -d vite wrangler @cloudflare/vite-plugin drizzle-kit
 ## The backend
 
 ```ts
+import * as v from 'valibot'
 // src/workerstack.ts
 import { workerstack } from 'workerstack'
 import { defineAccess } from 'workerstack/access'
 import { libsql } from 'workerstack/libsql'
-import * as v from 'valibot'
 
 import * as schema from './schema'
 
