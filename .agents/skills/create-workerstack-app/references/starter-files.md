@@ -14,9 +14,9 @@ product's first entity; keep the shape.
     "build": "workerstack build",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "check": "uncheck",
-    "fix": "uncheck --fix",
-    "prepare": "uncheck prepare --pre-commit --only=oxlint --only=oxfmt",
+    "check": "bun lint --no-script && bun fmt --no-script --check && tsc --noEmit",
+    "fix": "bun lint --no-script --fix && bun fmt --no-script",
+    "prepare": "[ ! -e .git ] || git config core.hooksPath .githooks || true",
     "db:generate": "drizzle-kit generate",
     "blueprint": "workerstack blueprint",
     "blueprint:check": "workerstack blueprint --check"
@@ -27,28 +27,30 @@ product's first entity; keep the shape.
 Dependencies come from the commands in the skill, not from a copied list, so
 they resolve to current versions.
 
-## `.oxfmtrc.json` and commit checks
+## Lint, format and commit checks
 
-Copy [the default formatting config](oxfmtrc.json) to `.oxfmtrc.json` in the
-app root. This is a project-owned copy of Workerstack's style, not a shared
-preset: the app can change it freely. Oxlint uses its default rules; create
-`.oxlintrc.json` when the app needs custom lint rules.
+Bun 1.5 or newer lints and formats; there is nothing to install for it. Copy
+these into the app root. They are project-owned copies of Workerstack's
+defaults, not shared presets: the app can change them freely.
 
-After writing `package.json`, run `bun run prepare` to install the pre-commit
-hook. Future development installs run it automatically. If Git was initialized
-after installation, run `bun run prepare` again.
+- [the lint config](oxlintrc.json) to `.oxlintrc.json`
+- [the formatting config](oxfmtrc.json) to `.oxfmtrc.json`
+- [the commit hook](pre-commit) to `.githooks/pre-commit`, then
+  `chmod +x .githooks/pre-commit`: Git skips a hook it cannot execute
 
-Each commit runs Uncheck on staged files, applies safe lint and formatting
-fixes, stages those fixes, and blocks on remaining errors. Uncheck preserves
-partially staged changes. The hook only runs Oxlint and Oxfmt; type checking
+Bun reads both configs itself. Do not leave them out: without them it uses
+another rule set and another style, and says nothing.
+
+After writing `package.json`, run `bun run prepare` to point Git at the hook.
+Future installs do it automatically. If Git was initialized after
+installation, run `bun run prepare` again. It does nothing where there is no
+Git repository, so installs in an image build keep working.
+
+Each commit lints and formats staged files and blocks on remaining errors. A
+file staged only in part is checked as staged and left as it is. Type checking
 runs with `bun run check` on the whole project. Run `bun run check` in CI too,
 since local hooks can be skipped. Run `bun run build` first to generate the
 route tree required by type checking.
-
-`bun run fix` applies lint and formatting fixes and reports type errors.
-Production installs that omit devDependencies should disable lifecycle
-scripts, since `prepare` requires the development tooling. These tools run
-locally with the Bun toolchain, not inside the Worker.
 
 ## `vite.config.ts`
 

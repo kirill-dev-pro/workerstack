@@ -1,10 +1,13 @@
 {
-  "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "semi": false,
   "singleQuote": true,
   "trailingComma": "all",
   "printWidth": 80,
-  "ignorePatterns": ["**/workerstack.blueprint.yaml"],
+  "ignorePatterns": [
+    "workerstack.blueprint.yaml",
+    "migrations/meta/",
+    "**/*.gen.ts"
+  ],
   "sortImports": {
     "groups": [
       "type-import",

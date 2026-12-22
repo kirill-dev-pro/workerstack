@@ -12,9 +12,9 @@ for (const path of (
 ).split('\n'))
   if (path && (await Bun.file(join(ROOT, path)).exists())) tracked.push(path)
 
-const RETIRED = /^(?:oxlint|oxfmt|eslint|prettier|biome|@biomejs\/)/
+const RETIRED = /^(?:uncheck|oxlint|oxfmt|eslint|prettier|biome|@biomejs\/)/
 const RETIRED_COMMAND =
-  /(?:^|\s|\.bin\/)(?:oxlint|oxfmt|eslint|prettier|biome)(?:\s|$)/
+  /(?:^|\s|\.bin\/)(?:uncheck|oxlint|oxfmt|eslint|prettier|biome)(?:\s|$)/
 
 /** Problems with the lint and format calls in one shell command. */
 function commandProblems(command: string): string[] {
